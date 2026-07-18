@@ -1,0 +1,21 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+
+**/node_modules/
+**/dist/
+**/.vite/
+**/playwright-report/
+**/test-results/
+**/test-results-*/
+**/tmp/
+**/screenshots/
+**/shots/
+**/shots-*/
+
+# Local research clones and superseded prototype are not part of the release.
+references/open-source/
+references/surf-concept/
+surf-demo/
