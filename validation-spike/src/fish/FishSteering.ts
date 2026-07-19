@@ -20,6 +20,8 @@ export interface WhaleInfluence {
   forwardX?: () => number;
   forwardY?: () => number;
   forwardZ?: () => number;
+  bodyRadius?: number;
+  bodyHalfLength?: number;
 }
 
 /** 鲸体避让：常态温和避开，鲸突进时切换为强逃逸 */
@@ -41,7 +43,7 @@ export class WhaleAvoidBehavior extends SteeringBehavior {
       const wvy = w.vy ?? 0;
       const wvz = w.vz ?? 0;
       const speed = Math.hypot(wvx, wvy, wvz);
-      const radius = this.avoidRadius + Math.min(4, speed * 0.8);
+      const radius = Math.max(this.avoidRadius, (w.bodyRadius ?? 2.25) + 3.25) + Math.min(4, speed * 0.8);
       const dx = vehicle.position.x - w.x;
       const dy = vehicle.position.y - w.y;
       const dz = vehicle.position.z - w.z;

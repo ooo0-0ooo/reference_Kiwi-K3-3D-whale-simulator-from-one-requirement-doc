@@ -338,6 +338,13 @@ export class Game {
     });
     this.playerRig = new WhaleRig({ seed: cfg.seed * 3 + 1, scale: 1 });
     this.scene.add(this.playerRig.group);
+    if (await this.playerRig.loadExternalWhale('./assets/models/humpback-whale.glb')) {
+      this.player.bodyRadius = 3.65;
+      this.player.bodyHalfLength = 6.75;
+      this.player.blowholeForward = 3.6;
+      this.player.blowholeHeight = 3.45;
+      this.player.blowholeHalfSpacing = 0.55;
+    }
     this.breath = new BreathSystem(this.player, this.env);
 
     // ---------- 出生点 ----------
@@ -409,7 +416,7 @@ export class Game {
       this.rockColliders.push(this.rapierWorld.createCollider(rockDesc));
     }
     this.whaleBody = this.rapierWorld.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
-    this.whaleCollider = this.rapierWorld.createCollider(RAPIER.ColliderDesc.ball(2.0), this.whaleBody);
+    this.whaleCollider = this.rapierWorld.createCollider(RAPIER.ColliderDesc.ball(this.player.bodyRadius * 0.9), this.whaleBody);
 
     // ---------- 窗口事件 ----------
     window.addEventListener('resize', this.onResize);
@@ -1055,6 +1062,9 @@ export class Game {
       },
       get visualPlayerRoll() {
         return self.visualPlayerRoll;
+      },
+      get playerModel() {
+        return self.playerRig.usesExternalModel ? 'external-glb' : 'procedural-fallback';
       },
       breath: this.breath,
       ocean: this.ocean,

@@ -13,11 +13,12 @@ test.describe('GATE-0 工程与启动', () => {
 
     const state = await page.evaluate(() => {
       const s = (window as never as {
-        __WHALE_SIM__: { player: { speed(): number; x: number; z: number }; metrics: { fps: number } };
+        __WHALE_SIM__: { player: { speed(): number; x: number; z: number }; playerModel: string; metrics: { fps: number } };
       }).__WHALE_SIM__;
-      return { speed: s.player.speed(), fps: s.metrics.fps };
+      return { speed: s.player.speed(), model: s.playerModel, fps: s.metrics.fps };
     });
     expect(state.speed).toBeGreaterThan(0.5);
+    expect(state.model).toBe('external-glb');
 
     const canvas = await page.locator('canvas').screenshot();
     expect(canvas.length).toBeGreaterThan(10_000); // 非空白画布

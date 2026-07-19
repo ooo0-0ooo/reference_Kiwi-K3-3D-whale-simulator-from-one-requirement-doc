@@ -129,6 +129,12 @@ export class WhaleMotor {
   x = 0; y = -6; z = 0;
   vx = 0; vy = 0; vz = 0;
   yaw = 0; pitch = 0; roll = 0;
+  /** 视觉/生态交互体积；外观模型可在初始化后覆盖，运动方程不依赖它。 */
+  bodyRadius = 2.25;
+  bodyHalfLength = 7.2;
+  blowholeForward = 3.1;
+  blowholeHeight = 1.25;
+  blowholeHalfSpacing = 0.38;
   yawRate = 0;
   verticalIntent = 0;
   tailPhase = 0;
@@ -177,8 +183,8 @@ export class WhaleMotor {
   blowholeOffsets(): ReadonlyArray<readonly [number, number, number]> {
     // 体轴局部坐标：x 前 / y 上 / z 右
     return [
-      [3.1, 1.25, -0.38],
-      [3.1, 1.25, 0.38],
+      [this.blowholeForward, this.blowholeHeight, -this.blowholeHalfSpacing],
+      [this.blowholeForward, this.blowholeHeight, this.blowholeHalfSpacing],
     ];
   }
 

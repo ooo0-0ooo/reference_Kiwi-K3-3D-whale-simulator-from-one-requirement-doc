@@ -14,6 +14,7 @@
  */
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { WhaleMotor } from '../whale/WhaleMotor.js';
 import { GLOBAL_TIME, makeBodyMaps, makeCausticsTexture, makeFlukeMap, makePectoralMap } from './WhaleTextures.js';
 
@@ -418,6 +419,14 @@ export interface WhaleRigOptions {
   accent?: number;
 }
 
+interface ExternalWhaleUniforms {
+  phase: THREE.IUniform<number>;
+  stroke: THREE.IUniform<number>;
+  mouth: THREE.IUniform<number>;
+  throat: THREE.IUniform<number>;
+  turn: THREE.IUniform<number>;
+}
+
 export class WhaleRig {
   readonly group = new THREE.Group();
   readonly mesh: THREE.SkinnedMesh;
@@ -428,6 +437,17 @@ export class WhaleRig {
   readonly blowholeAnchors: [THREE.Object3D, THREE.Object3D];
   private readonly skeleton: THREE.Skeleton;
   private readonly decorations: THREE.Mesh[] = [];
+  private externalModel: THREE.Group | null = null;
+  private externalUniforms: ExternalWhaleUniforms | null = null;
+  private externalMouthInterior: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> | null = null;
+  private externalMouthOpenHeight = 0;
+  private externalMouthBaseY = 0;
+  private readonly externalGeometries = new Set<THREE.BufferGeometry>();
+  private readonly externalMaterials = new Set<THREE.Material>();
+
+  get usesExternalModel(): boolean {
+    return this.externalModel !== null;
+  }
 
   constructor(opts: WhaleRigOptions) {
     this.bones = buildBones();
@@ -605,6 +625,20 @@ export class WhaleRig {
     const droop = motor.state === 'airborne' ? 0.35 : 0.22;
     bone(BONE.pectoral_r).rotation.x = bank + flap + droop;
     bone(BONE.pectoral_l).rotation.x = -(bank + flap) - droop;
+
+    if (this.externalUniforms) {
+      this.externalUniforms.phase.value = phase;
+      this.externalUniforms.stroke.value = amp;
+      this.externalUniforms.mouth.value = motor.mouthOpen;
+      this.externalUniforms.throat.value = motor.throatInflate;
+      this.externalUniforms.turn.value = THREE.MathUtils.clamp(motor.yawRate / 1.18, -1, 1);
+    }
+    if (this.externalMouthInterior) {
+      const open = THREE.MathUtils.smoothstep(motor.mouthOpen, 0.08, 0.72);
+      this.externalMouthInterior.material.opacity = open * 0.96;
+      this.externalMouthInterior.scale.y = this.externalMouthOpenHeight * (0.08 + open * 0.92);
+      this.externalMouthInterior.position.y = this.externalMouthBaseY - open * this.externalMouthOpenHeight * 0.14;
+    }
   }
 
   /** 根位姿（世界坐标），姿态约定与 WhaleMotor 的 forward/blowhole 公式一致 */
@@ -637,16 +671,163 @@ export class WhaleRig {
     this.group.quaternion.copy(WhaleRig.composePoseQuaternion(yaw, pitch, roll, WhaleRig.qPose));
   }
 
-  /** 预留：外部 GLB 探测。存在则返回 url，否则返回 null（程序化基线继续兜底）。 */
-  static async loadExternalWhale(url: string): Promise<string | null> {
+  /**
+   * 用用户提供的 GLB 替换玩家鲸外观。GLB 没有骨骼，因此通过局部坐标 Shader
+   * 保留尾拍、胸鳍反馈、张口与喉腹扩张；运动、碰撞和相机仍使用同一根姿态。
+   */
+  async loadExternalWhale(url: string): Promise<boolean> {
     try {
-      const res = await fetch(url, { method: 'HEAD' });
-      if (!res.ok) return null;
-      const type = res.headers.get('content-type') ?? '';
-      if (type.includes('text/html')) return null; // SPA fallback 伪响应
-      return url;
-    } catch {
-      return null;
+      const gltf = await new GLTFLoader().loadAsync(url);
+      const source = gltf.scene;
+      source.updateMatrixWorld(true);
+      const sourceBounds = new THREE.Box3().setFromObject(source);
+      if (sourceBounds.isEmpty()) throw new Error('GLB does not contain visible geometry');
+
+      const sourceSize = sourceBounds.getSize(new THREE.Vector3());
+      const sourceCenter = sourceBounds.getCenter(new THREE.Vector3());
+      if (!Number.isFinite(sourceSize.x) || sourceSize.x <= 1e-5) throw new Error('GLB has invalid bounds');
+
+      const dynamics: ExternalWhaleUniforms = {
+        phase: { value: 0 },
+        stroke: { value: 0.2 },
+        mouth: { value: 0 },
+        throat: { value: 0 },
+        turn: { value: 0 },
+      };
+      this.externalUniforms = dynamics;
+
+      source.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        child.castShadow = true;
+        child.receiveShadow = true;
+        child.frustumCulled = false;
+        const geometry = child.geometry as THREE.BufferGeometry;
+        geometry.computeBoundingBox();
+        const bounds = geometry.boundingBox;
+        if (!bounds) return;
+        this.externalGeometries.add(geometry);
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        for (const material of materials) {
+          this.externalMaterials.add(material);
+          if (material instanceof THREE.MeshStandardMaterial) {
+            material.roughness = Math.max(0.86, material.roughness);
+            material.metalness = 0;
+            material.envMapIntensity = 0.65;
+          }
+          const minX = bounds.min.x;
+          const maxX = bounds.max.x;
+          const minY = bounds.min.y;
+          const maxY = bounds.max.y;
+          const maxAbsZ = Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z), 1e-4);
+          material.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+            shader.uniforms.uWhalePhase = dynamics.phase;
+            shader.uniforms.uWhaleStroke = dynamics.stroke;
+            shader.uniforms.uWhaleMouth = dynamics.mouth;
+            shader.uniforms.uWhaleThroat = dynamics.throat;
+            shader.uniforms.uWhaleTurn = dynamics.turn;
+            shader.uniforms.uWhaleMinX = { value: minX };
+            shader.uniforms.uWhaleMaxX = { value: maxX };
+            shader.uniforms.uWhaleMinY = { value: minY };
+            shader.uniforms.uWhaleMaxY = { value: maxY };
+            shader.uniforms.uWhaleMaxAbsZ = { value: maxAbsZ };
+            shader.vertexShader = shader.vertexShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                uniform float uWhalePhase;
+                uniform float uWhaleStroke;
+                uniform float uWhaleMouth;
+                uniform float uWhaleThroat;
+                uniform float uWhaleTurn;
+                uniform float uWhaleMinX;
+                uniform float uWhaleMaxX;
+                uniform float uWhaleMinY;
+                uniform float uWhaleMaxY;
+                uniform float uWhaleMaxAbsZ;`,
+              )
+              .replace(
+                '#include <begin_vertex>',
+                `vec3 transformed = vec3(position);
+                float whaleLength = max(0.0001, uWhaleMaxX - uWhaleMinX);
+                float whaleHeight = max(0.0001, uWhaleMaxY - uWhaleMinY);
+                float bodyX = clamp((position.x - uWhaleMinX) / whaleLength, 0.0, 1.0);
+                float bodyY = clamp((position.y - uWhaleMinY) / whaleHeight, 0.0, 1.0);
+
+                // The model faces +X. Bend only the rear half so the broad head remains calm.
+                float tail = smoothstep(0.38, 0.98, 1.0 - bodyX);
+                float tailWave = sin(uWhalePhase - tail * 1.9) * uWhaleStroke * tail * tail;
+                transformed.y += tailWave * whaleHeight * 0.19;
+
+                // The outer, lower side vertices approximate both pectoral fins.
+                float side = clamp(abs(position.z) / uWhaleMaxAbsZ, 0.0, 1.0);
+                float finMask = smoothstep(0.58, 0.94, side)
+                  * smoothstep(0.05, 0.52, 1.0 - bodyY)
+                  * smoothstep(0.48, 0.82, bodyX);
+                float finFlap = sin(uWhalePhase - 0.5) * 0.045 * uWhaleStroke;
+                transformed.y += (finFlap + sign(position.z) * uWhaleTurn * 0.045)
+                  * finMask * whaleHeight;
+
+                // A soft lower-head deformation keeps feeding readable on a single static mesh.
+                float headMask = smoothstep(0.68, 0.98, bodyX);
+                float lowerHead = smoothstep(0.25, 0.56, 1.0 - bodyY) * headMask;
+                transformed.y -= uWhaleMouth * lowerHead * whaleHeight * 0.13;
+                transformed.x += uWhaleMouth * lowerHead * whaleLength * 0.018;
+
+                float throatX = smoothstep(0.48, 0.67, bodyX) * (1.0 - smoothstep(0.84, 0.97, bodyX));
+                float throatMask = throatX * smoothstep(0.18, 0.62, 1.0 - bodyY);
+                transformed.y -= uWhaleThroat * throatMask * whaleHeight * 0.06;
+                transformed.z += (position.z / uWhaleMaxAbsZ) * uWhaleThroat * throatMask * uWhaleMaxAbsZ * 0.18;`,
+              );
+          };
+          material.customProgramCacheKey = () => 'external-humpback-deform-v1';
+          material.needsUpdate = true;
+        }
+      });
+
+      const container = new THREE.Group();
+      container.name = 'external_humpback_whale';
+      source.position.sub(sourceCenter);
+      container.add(source);
+
+      // The supplied GLB is a closed single mesh. A continuously expanding dark layer
+      // provides the missing oral cavity while the shader lowers the original jaw surface.
+      const mouthGeometry = new THREE.SphereGeometry(1, 32, 18);
+      const mouthMaterial = new THREE.MeshStandardMaterial({
+        color: 0x07151a,
+        emissive: 0x061014,
+        emissiveIntensity: 0.12,
+        roughness: 0.94,
+        metalness: 0,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mouthInterior = new THREE.Mesh(mouthGeometry, mouthMaterial);
+      // Keep the cavity tucked into the lower lip. The supplied mesh has a very broad,
+      // rounded face, so a head-width opening reads as a mask instead of an open mouth.
+      this.externalMouthOpenHeight = sourceSize.y * 0.045;
+      this.externalMouthBaseY = -sourceSize.y * 0.215;
+      mouthInterior.position.set(sourceSize.x * 0.503, this.externalMouthBaseY, 0);
+      mouthInterior.scale.set(sourceSize.x * 0.006, this.externalMouthOpenHeight * 0.08, sourceSize.z * 0.12);
+      mouthInterior.renderOrder = 2;
+      container.add(mouthInterior);
+      this.externalMouthInterior = mouthInterior;
+      this.externalGeometries.add(mouthGeometry);
+      this.externalMaterials.add(mouthMaterial);
+
+      container.scale.setScalar(13.5 / sourceSize.x);
+      this.group.add(container);
+      this.externalModel = container;
+      this.mesh.visible = false;
+
+      // The supplied model has a larger head than the procedural baseline.
+      this.cameraAnchor.position.set(4.6, 3.5, 2.6);
+      this.cameraLookAnchor.position.set(15.5, 0.4, 0.65);
+      return true;
+    } catch (error) {
+      console.warn('[whale-sim] external whale model failed; using procedural fallback', error);
+      this.externalUniforms = null;
+      return false;
     }
   }
 
@@ -666,5 +847,18 @@ export class WhaleRig {
       mesh.removeFromParent();
     }
     for (const material of decorationMaterials) material.dispose();
+    this.externalModel?.removeFromParent();
+    for (const geometry of this.externalGeometries) geometry.dispose();
+    for (const material of this.externalMaterials) {
+      if (material instanceof THREE.MeshStandardMaterial) {
+        material.map?.dispose();
+        material.normalMap?.dispose();
+        material.roughnessMap?.dispose();
+        material.metalnessMap?.dispose();
+      }
+      material.dispose();
+    }
+    this.externalGeometries.clear();
+    this.externalMaterials.clear();
   }
 }

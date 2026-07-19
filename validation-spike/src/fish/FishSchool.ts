@@ -283,13 +283,14 @@ export class FishSchool {
         const dy = fish.position.y - whale.y;
         const dz = fish.position.z - whale.z;
         const along = dx * fx + dy * fy + dz * fz;
-        if (along < -7.2 || along > 7.2) continue;
+        const bodyHalfLength = whale.bodyHalfLength ?? 7.2;
+        if (along < -bodyHalfLength || along > bodyHalfLength) continue;
         let sx = dx - fx * along;
         let sy = dy - fy * along;
         let sz = dz - fz * along;
         let sideDistance = Math.hypot(sx, sy, sz);
         const scale = fishScaleForIndex(i);
-        const bodyRadius = 2.25 + Math.min(0.7, scale * 0.16);
+        const bodyRadius = (whale.bodyRadius ?? 2.25) + Math.min(0.7, scale * 0.16);
         if (sideDistance >= bodyRadius) continue;
         if (sideDistance < 1e-4) {
           sx = -fz; sy = 0.35; sz = fx;

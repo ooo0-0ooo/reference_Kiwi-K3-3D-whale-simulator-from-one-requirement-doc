@@ -2,19 +2,29 @@
 
 ## 核心座头鲸模型
 
-状态：**BLOCKED（2026-07-17 资产门）**。免登录渠道未找到许可与解剖双合格的 GLB，三个最强候选淘汰证据见 `asset-candidates.md`：
+当前玩家鲸使用项目所有者于 2026-07-19 提供的 `whale(2).glb`：
+
+- 生成器元数据：Tripo3D；GLB 未嵌入作者或版权字段；
+- 原始资产：40.2 MiB、约 147 万三角面、3 张 JPEG 贴图；
+- 浏览器版本：`public/assets/models/humpback-whale.glb`，经 glTF-Transform 简化、量化与 WebP 贴图压缩后约 4.1 MiB、17.7 万三角面；
+- 模型无骨骼和动画，运行时由项目自研 Shader 提供尾拍、胸鳍、张口和喉腹近似变形；
+- 使用与再分发权由项目所有者提供并负责确认，不将该资产声明为 CC0 或项目原创。
+
+程序化座头鲸继续作为加载失败时的本地兜底，并供不同配色的 AI 鲸使用。
+
+历史资产调研中，免登录渠道未找到许可与解剖双合格的写实 GLB，三个候选淘汰证据见 `asset-candidates.md`：
 
 - ir-engine 写实座头鲸：解剖唯一合格（8272v/15108t、喉腹褶贴图、尾鳍花纹），但仓库声称 CC 却无任何许可/作者文件 → 淘汰；
 - Quaternius Whale（CC0）：许可合格但卡通造型、非座头鲸解剖 → 淘汰；
 - Icosa Gallery《Humpback whale》（CC BY 3.0）：Tilt Brush 笔带非实体网格 → 淘汰。
 
-`public/assets/models/` 刻意保持为空，未使用许可不明资产。解除阻塞路径（完整游戏启动前必须解决其一）：
+写实路线的后续备选：
 
 1. 项目所有者用自有 Sketchfab 账号下载 nolanfa《Humpback Whale - animated》（CC-BY 4.0，14 组动画）；
 2. 或 Titanicalmodeler《Humpback Whale (rigged)》（CC-BY，带骨架）；
 3. 或联系 ir-engine 维护者补齐 `assets/ocean/` 许可与作者信息后重新评估。
 
-本轮核心鲸为**项目自研程序化鲸**（用户 2026-07-17 决定，风格化路线但解剖结构完整），无第三方许可风险。完整游戏启动前需在「程序化深化」与「购入/下载许可写实资产」之间做正式决定，上述 Sketchfab/ir-engine 路径仍可作为写实路线备选。
+上述 Sketchfab/ir-engine 路径仍可作为未来写实路线备选。
 
 ## 程序化生成内容（无外部版权）
 

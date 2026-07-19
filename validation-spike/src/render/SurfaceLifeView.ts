@@ -21,6 +21,7 @@ export interface SurfaceWhalePose {
   z: number;
   vx: number;
   vz: number;
+  bodyRadius?: number;
 }
 
 export class SurfaceLifeView {
@@ -118,14 +119,15 @@ export class SurfaceLifeView {
       let distance = Math.hypot(dx, dz);
       boat.hitCooldown = Math.max(0, boat.hitCooldown - dt);
       // 只在船体与鲸体真正重叠时响应，取消远距离“空气墙”。
-      if (distance < 4.3 && whale.y > -4.5) {
+      const contactRadius = (whale.bodyRadius ?? 2.25) + 2.05;
+      if (distance < contactRadius && whale.y > -4.5) {
         if (distance < 0.1) {
           dx = Math.abs(whale.vz) > 0.1 ? -whale.vz : 1;
           dz = Math.abs(whale.vx) > 0.1 ? whale.vx : 0;
           distance = Math.hypot(dx, dz);
         }
         const inv = 1 / distance;
-        const penetration = 4.3 - distance;
+        const penetration = contactRadius - distance;
         const whaleSpeed = Math.hypot(whale.vx, whale.vz);
         const force = 2.6 + whaleSpeed * 1.15 + penetration * 1.4;
         boat.x += dx * inv * penetration * 0.72;
