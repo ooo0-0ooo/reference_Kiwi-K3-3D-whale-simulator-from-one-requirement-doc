@@ -148,7 +148,7 @@ test.describe('固定验收截图', () => {
     expect(stats.darkRatio).toBeLessThan(0.75);
   });
 
-  test('07-near-seafloor：近海床保持近黑轮廓，不出现蓝色平面', async ({ page }) => {
+  test('07-near-seafloor：近海床保持暮蓝层次，不死黑也不变成亮蓝平面', async ({ page }) => {
     await bootGame(page, 'seed=7&quality=medium&maxsteps=30');
     await page.evaluate(() => {
       const s = (window as never as {
@@ -167,7 +167,9 @@ test.describe('固定验收截图', () => {
     const shot = await page.screenshot({ path: `${OUT}/07-near-seafloor.png` });
     const stats = pixelStats(shot);
     assertHealthyImage(stats, '07-near-seafloor');
-    expect(stats.mean).toBeLessThan(35);
+    expect(stats.mean).toBeGreaterThan(24);
+    expect(stats.mean).toBeLessThan(65);
+    expect(stats.darkRatio).toBeLessThan(0.45);
   });
 
   test('08-answer-warmth：变奏回应后远鲸出现，环境克制回暖', async ({ page }) => {

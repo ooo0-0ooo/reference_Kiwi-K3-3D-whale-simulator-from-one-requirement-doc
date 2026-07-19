@@ -47,14 +47,14 @@ export function floorHeight(x: number, z: number): number {
     Math.sin((x + z) * 0.006 + 0.9) * 5.0;
   let h = -142 + rolling;
 
-  // 四处海山台地从深渊中抬升，顶部保持柔和起伏而不是平切的平台。
+  // Four broad seamounts rise from the plain. Their shoulders stay gradual so a deep
+  // dive reads as open ocean rather than a corridor between near-vertical dark walls.
   for (const reef of REEF_SITES) {
     const dx = x - reef.x;
     const dz = z - reef.z;
     const d = Math.hypot(dx, dz);
-    // 六次超高斯保留宽阔平顶，边缘再快速落入深水，避免珊瑚散落在圆顶坡面。
-    const normalized = d / (reef.radius * 0.8);
-    h += reef.lift * Math.exp(-Math.pow(normalized, 6));
+    const normalized = d / (reef.radius * 0.9);
+    h += reef.lift * Math.exp(-Math.pow(normalized, 3.2));
   }
 
   // 西北海岭：只有主动深潜并远游后才会从雾中浮现。

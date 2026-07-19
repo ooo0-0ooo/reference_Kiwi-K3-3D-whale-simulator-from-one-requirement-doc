@@ -196,8 +196,9 @@ export class ReefEcosystemView {
         color: 0xffffff,
         roughness: flexible ? 0.78 : 0.68,
         metalness: 0,
-        emissive: baseColor.clone().multiplyScalar(0.08),
-        emissiveIntensity: 0.22,
+        // Preserve the palette in deep water without turning coral into neon props.
+        emissive: baseColor.clone().multiplyScalar(0.16),
+        emissiveIntensity: 0.5,
         side: THREE.DoubleSide,
       });
       if (flexible) {
@@ -221,7 +222,12 @@ export class ReefEcosystemView {
       for (let i = 0; i < count; i++) {
         const site = sites[(kind * 3 + i) % sites.length]!;
         const angle = rng.range(0, Math.PI * 2);
-        const distance = Math.sqrt(rng.next()) * site.radius * 0.48;
+        // Most plants compose the reef crown; every fifth plant continues down the
+        // shoulder so the deep world has a soft ecological transition instead of a rim.
+        const onOuterShelf = i % 5 === 0;
+        const radialMin = onOuterShelf ? site.radius * 0.48 : 0;
+        const radialMax = site.radius * (onOuterShelf ? 0.84 : 0.5);
+        const distance = Math.sqrt(THREE.MathUtils.lerp(radialMin * radialMin, radialMax * radialMax, rng.next()));
         const x = site.x + Math.cos(angle) * distance;
         const z = site.z + Math.sin(angle) * distance;
         const y = floorHeight(x, z) + 0.08;

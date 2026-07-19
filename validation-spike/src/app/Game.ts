@@ -281,7 +281,7 @@ export class Game {
     sun.shadow.camera.bottom = -sbs;
     this.sun = sun;
     this.scene.add(sun, sun.target);
-    const hemi = new THREE.HemisphereLight(0xcdeef6, 0x1a3a46, 1.05);
+    const hemi = new THREE.HemisphereLight(0xd8f4f2, 0x245568, 1.12);
     this.hemi = hemi;
     this.scene.add(hemi);
     // 深水轮廓光（visual-audio §5：深海不用纯黑，鲸体保留一侧轮廓）
@@ -860,20 +860,23 @@ export class Game {
   private applyAtmosphere(camY: number, _under: boolean): void {
     const fog = this.scene.fog as THREE.FogExp2;
     const depth = Math.max(0, -camY);
-    const t = Math.min(1, depth / 85);
+    // Deep water is a calm twilight-blue space, not a near-black visibility penalty.
+    // The longer depth ramp keeps color and landmarks readable on the way to the trench.
+    const t = Math.min(1, depth / 150);
+    const colorT = Math.sqrt(t);
     const underwaterBlend = 1 - THREE.MathUtils.smoothstep(camY, -0.8, 0.8);
-    const underR = 0.07 * (1 - t) + 0.003 * t + this.connectionWarmth * 0.014 * (1 - t * 0.5);
-    const underG = 0.39 * (1 - t) + 0.018 * t + this.connectionWarmth * 0.012 * (1 - t * 0.4);
-    const underB = 0.45 * (1 - t) + 0.055 * t;
+    const underR = 0.07 * (1 - colorT) + 0.03 * colorT + this.connectionWarmth * 0.014 * (1 - t * 0.35);
+    const underG = 0.39 * (1 - colorT) + 0.095 * colorT + this.connectionWarmth * 0.012 * (1 - t * 0.25);
+    const underB = 0.45 * (1 - colorT) + 0.19 * colorT;
     fog.color.setRGB(
       THREE.MathUtils.lerp(0.749, underR, underwaterBlend),
       THREE.MathUtils.lerp(0.878, underG, underwaterBlend),
       THREE.MathUtils.lerp(0.886, underB, underwaterBlend),
     );
-    fog.density = THREE.MathUtils.lerp(0.0026, 0.0046 + t * 0.037, underwaterBlend);
-    this.sun.intensity = THREE.MathUtils.lerp(2.35, 2.9 * (1 - t) + 0.08 * t, underwaterBlend);
-    this.hemi.intensity = THREE.MathUtils.lerp(0.9, 1.08 * (1 - t) + 0.16 * t, underwaterBlend);
-    this.rim.intensity = THREE.MathUtils.lerp(0.35, 0.55 * (1 - t) + 0.92 * t, underwaterBlend);
+    fog.density = THREE.MathUtils.lerp(0.0026, 0.0044 + t * 0.0082, underwaterBlend);
+    this.sun.intensity = THREE.MathUtils.lerp(2.35, 2.9 * (1 - t) + 0.34 * t, underwaterBlend);
+    this.hemi.intensity = THREE.MathUtils.lerp(0.9, 1.12 * (1 - t) + 0.58 * t, underwaterBlend);
+    this.rim.intensity = THREE.MathUtils.lerp(0.35, 0.58 * (1 - t) + 0.78 * t, underwaterBlend);
     this.rim.color.setRGB(
       0.435 + this.connectionWarmth * 0.15 * underwaterBlend,
       0.769 + this.connectionWarmth * 0.055 * underwaterBlend,

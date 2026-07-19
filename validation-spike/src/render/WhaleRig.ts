@@ -628,7 +628,10 @@ export class WhaleRig {
 
     if (this.externalUniforms) {
       this.externalUniforms.phase.value = phase;
-      this.externalUniforms.stroke.value = amp;
+      const feeding = motor.state === 'lunge' || motor.state === 'filter';
+      this.externalUniforms.stroke.value = feeding
+        ? 0.16
+        : 0.42 + motor.strokeIntensity * (motor.state === 'burst' ? 1.1 : 0.92);
       this.externalUniforms.mouth.value = motor.mouthOpen;
       this.externalUniforms.throat.value = motor.throatInflate;
       this.externalUniforms.turn.value = THREE.MathUtils.clamp(motor.yawRate / 1.18, -1, 1);
@@ -689,7 +692,7 @@ export class WhaleRig {
 
       const dynamics: ExternalWhaleUniforms = {
         phase: { value: 0 },
-        stroke: { value: 0.2 },
+        stroke: { value: 0.42 },
         mouth: { value: 0 },
         throat: { value: 0 },
         turn: { value: 0 },
@@ -753,18 +756,37 @@ export class WhaleRig {
                 float bodyX = clamp((position.x - uWhaleMinX) / whaleLength, 0.0, 1.0);
                 float bodyY = clamp((position.y - uWhaleMinY) / whaleHeight, 0.0, 1.0);
 
-                // The model faces +X. Bend only the rear half so the broad head remains calm.
-                float tail = smoothstep(0.38, 0.98, 1.0 - bodyX);
-                float tailWave = sin(uWhalePhase - tail * 1.9) * uWhaleStroke * tail * tail;
-                transformed.y += tailWave * whaleHeight * 0.19;
+                // The model faces +X. Articulate the rear half around a virtual tailstock
+                // instead of translating it as one rigid slab. Two overlapping waves make
+                // the peduncle lead and the flukes follow with a larger vertical excursion.
+                float rear = 1.0 - bodyX;
+                float peduncle = smoothstep(0.36, 0.82, rear);
+                float fluke = smoothstep(0.7, 0.98, rear);
+                float pivotX = uWhaleMinX + whaleLength * 0.64;
+
+                float turnBend = -uWhaleTurn * peduncle * (0.08 + fluke * 0.1);
+                float turnCos = cos(turnBend);
+                float turnSin = sin(turnBend);
+                vec2 turnRelative = vec2(transformed.x - pivotX, transformed.z);
+                transformed.x = pivotX + turnCos * turnRelative.x - turnSin * turnRelative.y;
+                transformed.z = turnSin * turnRelative.x + turnCos * turnRelative.y;
+
+                float strokeBend = sin(uWhalePhase - rear * 1.55) * uWhaleStroke
+                  * (peduncle * 0.15 + fluke * 0.11);
+                float strokeCos = cos(strokeBend);
+                float strokeSin = sin(strokeBend);
+                vec2 strokeRelative = vec2(transformed.x - pivotX, transformed.y);
+                transformed.x = pivotX + strokeCos * strokeRelative.x - strokeSin * strokeRelative.y;
+                transformed.y = strokeSin * strokeRelative.x + strokeCos * strokeRelative.y;
+                transformed.y += sin(uWhalePhase - 1.7) * uWhaleStroke * fluke * whaleHeight * 0.1;
 
                 // The outer, lower side vertices approximate both pectoral fins.
                 float side = clamp(abs(position.z) / uWhaleMaxAbsZ, 0.0, 1.0);
                 float finMask = smoothstep(0.58, 0.94, side)
                   * smoothstep(0.05, 0.52, 1.0 - bodyY)
                   * smoothstep(0.48, 0.82, bodyX);
-                float finFlap = sin(uWhalePhase - 0.5) * 0.045 * uWhaleStroke;
-                transformed.y += (finFlap + sign(position.z) * uWhaleTurn * 0.045)
+                float finFlap = sin(uWhalePhase - 0.5) * 0.065 * uWhaleStroke;
+                transformed.y += (finFlap + sign(position.z) * uWhaleTurn * 0.075)
                   * finMask * whaleHeight;
 
                 // A soft lower-head deformation keeps feeding readable on a single static mesh.
@@ -779,7 +801,7 @@ export class WhaleRig {
                 transformed.z += (position.z / uWhaleMaxAbsZ) * uWhaleThroat * throatMask * uWhaleMaxAbsZ * 0.18;`,
               );
           };
-          material.customProgramCacheKey = () => 'external-humpback-deform-v1';
+          material.customProgramCacheKey = () => 'external-humpback-deform-v2';
           material.needsUpdate = true;
         }
       });

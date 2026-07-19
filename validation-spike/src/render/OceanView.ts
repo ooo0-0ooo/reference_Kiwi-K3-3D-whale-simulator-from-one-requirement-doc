@@ -186,13 +186,14 @@ varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
   float mediumBlend = 1.0 - smoothstep(-0.8, 0.8, uCamY);
-  float depth = clamp(-uCamY / 120.0, 0.0, 1.0);
+  float depth = pow(clamp(-uCamY / 135.0, 0.0, 1.0), 0.62);
   float up = smoothstep(-0.72, 0.82, d.y);
-  vec3 upper = mix(vec3(0.10, 0.46, 0.52), vec3(0.012, 0.07, 0.13), depth);
-  vec3 lower = mix(vec3(0.014, 0.12, 0.18), vec3(0.001, 0.006, 0.022), depth);
+  vec3 upper = mix(vec3(0.10, 0.46, 0.52), vec3(0.045, 0.14, 0.26), depth);
+  vec3 lower = mix(vec3(0.014, 0.12, 0.18), vec3(0.018, 0.055, 0.13), depth);
   vec3 underCol = mix(lower, upper, pow(up, 0.72));
-  underCol += vec3(0.032, 0.019, 0.004) * uWarmth * (0.25 + up * 0.75) * (1.0 - depth * 0.55);
-  float underGlow = pow(max(dot(d, uSunDir), 0.0), 18.0) * (1.0 - depth);
+  underCol += vec3(0.032, 0.019, 0.004) * uWarmth * (0.25 + up * 0.75) * (1.0 - depth * 0.4);
+  underCol += vec3(0.018, 0.075, 0.09) * pow(up, 2.2) * (1.0 - depth * 0.62);
+  float underGlow = pow(max(dot(d, uSunDir), 0.0), 18.0) * (0.14 + (1.0 - depth) * 0.86);
   underCol += uSunColor * underGlow * 0.2;
 
   float t = clamp(d.y, 0.0, 1.0);
@@ -392,11 +393,26 @@ export class OceanView {
     const bedGeo = new THREE.PlaneGeometry(1100, 1100, 110, 110);
     bedGeo.rotateX(-Math.PI / 2);
     const bp = bedGeo.attributes.position!;
+    const bedColors = new Float32Array(bp.count * 3);
+    const bedColor = new THREE.Color();
+    const deepBedColor = new THREE.Color(0x071b24);
+    const shelfBedColor = new THREE.Color(0x29463e);
     for (let i = 0; i < bp.count; i++) {
-      bp.setY(i, floorHeight(bp.getX(i), bp.getZ(i)));
+      const x = bp.getX(i);
+      const z = bp.getZ(i);
+      const y = floorHeight(x, z);
+      bp.setY(i, y);
+      const shelf = THREE.MathUtils.smoothstep(y, -150, -38);
+      const broadVariation = Math.sin(x * 0.021 + 0.7) * Math.cos(z * 0.018 - 1.1) * 0.5 + 0.5;
+      bedColor.copy(deepBedColor).lerp(shelfBedColor, shelf * (0.62 + broadVariation * 0.26));
+      bedColor.offsetHSL((broadVariation - 0.5) * 0.035, 0, (broadVariation - 0.5) * 0.055);
+      bedColors[i * 3] = bedColor.r;
+      bedColors[i * 3 + 1] = bedColor.g;
+      bedColors[i * 3 + 2] = bedColor.b;
     }
+    bedGeo.setAttribute('color', new THREE.BufferAttribute(bedColors, 3));
     bedGeo.computeVertexNormals();
-    const bedMat = new THREE.MeshStandardMaterial({ color: 0x02070a, roughness: 0.99, metalness: 0 });
+    const bedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.99, metalness: 0 });
     const causticsTex = makeCausticsTexture();
     const timeU = this.timeUniform;
     bedMat.onBeforeCompile = (shader) => {
@@ -417,6 +433,8 @@ export class OceanView {
             float caustic = c1 * c2 * 2.6;
             float depthFade = smoothstep(-36.0, -11.0, vBedWorldPos.y);
             totalEmissiveRadiance += vec3(0.72, 0.95, 0.88) * caustic * depthFade * 0.6;
+            float bedVariation = sin(vBedWorldPos.x * 0.027 + 0.8) * sin(vBedWorldPos.z * 0.021 - 1.2) * 0.5 + 0.5;
+            totalEmissiveRadiance += mix(vec3(0.004, 0.014, 0.017), vec3(0.012, 0.038, 0.042), bedVariation);
           }`,
         );
     };
@@ -434,7 +452,7 @@ export class OceanView {
         rp.setXYZ(i, rp.getX(i) * f, rp.getY(i) * f * 0.8, rp.getZ(i) * f);
       }
       rockGeo.computeVertexNormals();
-      const rock = new THREE.Mesh(rockGeo, new THREE.MeshStandardMaterial({ color: 0x061015, roughness: 0.97 }));
+      const rock = new THREE.Mesh(rockGeo, new THREE.MeshStandardMaterial({ color: 0x12313a, roughness: 0.97 }));
       rock.position.set(spec.x, floorHeight(spec.x, spec.z) + spec.r * 0.25, spec.z);
       rock.castShadow = true;
       rock.receiveShadow = true;
