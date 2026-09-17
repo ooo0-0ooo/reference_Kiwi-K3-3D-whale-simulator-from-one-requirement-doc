@@ -70,3 +70,8 @@ npm run test:e2e
 默认入口使用 Three.js + Rapier。`?engine=babylon` 仅保留为 Babylon.js + Havok 实验对照，不是正式功能主线。
 
 GitHub Pages 由 [deploy-pages.yml](.github/workflows/deploy-pages.yml) 在每次推送 `main` 后自动构建和发布。
+
+
+## 支持 / Sponsor
+
+如果这个项目对你有帮助，欢迎[通过加密货币支持我的工作](https://github.com/ooo0-0ooo/ooo0-0ooo/blob/main/SUPPORT.md)。赞赏完全自愿；转账前请核对页面标注的币种、网络和地址。
